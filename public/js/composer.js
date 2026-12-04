@@ -24,15 +24,6 @@ const STOP_ICON = svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="cur
 let menus = null
 let currentAttachments = []
 
-export function getAttachments() {
-  return currentAttachments
-}
-
-export function clearAttachments() {
-  currentAttachments = []
-  renderAttachments()
-}
-
 function renderAttachments() {
   const box = $('#composer-attachments')
   if (!box) return
