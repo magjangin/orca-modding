@@ -1,10 +1,7 @@
 'use strict'
-// Antigravity(agy) 헤드리스 어댑터.
-// Orca 출처: src/shared/commit-message-agent-specs-secondary.ts (agy 비대화형 실행, `agy models` 파싱),
-// src/shared/agent-resume-argv.ts (`--conversation <id>`로 이어가기),
-// src/shared/agent-session-option-catalog-antigravity.ts (`--model`, `--effort`).
-// Orca는 `--print=<프롬프트>`로 argv에 싣지만, Windows 명령줄 32K 제한 때문에 여기서는
-// agy 1.3의 `--input-format stream-json`(stdin NDJSON `{"event":"user",...}`)을 쓴다.
+// Antigravity(agy) 헤드리스 어댑터 — Gemini Ultra / Gemini Pro 듀오 슬롯 공용.
+// 각 슬롯은 독립 conversation_id와 독립 모델·노력(effort) 설정으로 협업한다.
+// Windows 명령줄 32KB 제한을 피하기 위해 `--input-format stream-json`(stdin NDJSON)을 사용한다.
 const { LABEL, EFFORT_LEVELS, sortEfforts } = require('./shared')
 
 const PERMISSION_ARGS = {
@@ -36,7 +33,7 @@ function buildEnv(base) {
   return { ...base }
 }
 
-/** `agy models` 출력: 신버전은 `id<TAB>label`, 구버전은 표시 이름만 (Orca commit-message-model-parsers.ts). */
+/** `agy models` 출력: 신버전은 `id<TAB>label`, 구버전은 표시 이름만. */
 function parseModels(stdout) {
   const models = []
   for (const raw of String(stdout).split(/\r?\n/)) {
@@ -50,7 +47,7 @@ function parseModels(stdout) {
 }
 
 /**
- * agy 모델 ID는 노력 단계가 끝에 붙은 변형(`gemini-4-argon-low`·`-medium`·`-high`)이라,
+ * agy 모델 ID는 노력 단계가 끝에 붙은 변형(`gemini-4-neon-low`·`-medium`·`-high`)이라,
  * 모델 칸에는 계열 하나만 보이고 노력 칸에서 변형을 고르게 묶는다.
  */
 function groupModels(list) {
@@ -82,11 +79,7 @@ const MODEL_PROBE = {
   }
 }
 
-// ── 사용량 (Orca src/main/rate-limits/antigravity-usage-command.ts) ──
-// Why: agy는 구글 자격 증명을 OS 키링에 두고 직접 토큰을 받으므로 바깥에서 할당량 API를 부를 수 없다.
-// print 모드의 `/usage` 슬래시 명령은 대화를 시작하지 않고(num_turns 0, 토큰 0) 할당량만 돌려준다.
-// --disable-slash-commands를 붙이면 `/usage`가 일반 프롬프트로 가서 실제 턴을 쓰므로 붙이지 않는다.
-// 1.1.11 전에는 이 명령도 턴을 썼다.
+// ── 사용량 ── `agy -p /usage --output-format json` (num_turns 0, 토큰 0)
 const WINDOW_LABEL = { '5h': '5시간', weekly: '주간', daily: '일간' }
 const USAGE_PROBE = {
   args: ['-p', '/usage', '--output-format', 'json', '--print-timeout', '20s'],
@@ -95,7 +88,6 @@ const USAGE_PROBE = {
   parse: parseUsage
 }
 
-/** `/usage` json → { plan, groups: [{ name, hint, windows: [{ label, usedPercent, resetsAt }] }], notes } */
 function parseUsage(stdout) {
   const start = String(stdout).indexOf('{')
   if (start === -1) return null
@@ -135,12 +127,10 @@ function detectPlan(data) {
     }
     return 'Antigravity Pro'
   }
-  const has3p = groups.some((g) => /claude|gpt|3p/i.test(g.name))
-  if (has3p) return 'Antigravity Pro'
-  return 'Antigravity Pro'
+  return 'Antigravity'
 }
 
-// ── MCP ── `agy mcp list`는 설정 표(NAME TYPE STATUS COMMAND/URL)만 보여 준다 (연결 확인은 하지 않음).
+// ── MCP ── `agy mcp list`
 const MCP_PROBE = { args: ['mcp', 'list'], parse: parseMcpList }
 
 function parseMcpList(stdout) {
@@ -238,15 +228,31 @@ function createParser(emit) {
   }
 }
 
+function createAntigravityAdapter(id) {
+  return {
+    id,
+    label: LABEL[id] || id,
+    binaryName: 'agy',
+    models: [DEFAULT_MODEL],
+    modelProbe: MODEL_PROBE,
+    usageProbe: USAGE_PROBE,
+    mcpProbe: MCP_PROBE,
+    pluginProbe: PLUGIN_PROBE,
+    buildArgs,
+    stdinPayload,
+    buildEnv,
+    createParser,
+    parseModels,
+    groupModels
+  }
+}
+
 module.exports = {
-  id: 'antigravity',
-  label: LABEL.antigravity,
-  binaryName: 'agy',
-  models: [DEFAULT_MODEL],
-  modelProbe: MODEL_PROBE,
-  usageProbe: USAGE_PROBE,
-  mcpProbe: MCP_PROBE,
-  pluginProbe: PLUGIN_PROBE,
+  createAntigravityAdapter,
+  MODEL_PROBE,
+  USAGE_PROBE,
+  MCP_PROBE,
+  PLUGIN_PROBE,
   buildArgs,
   stdinPayload,
   buildEnv,

@@ -11,7 +11,7 @@ function quoteForShell(arg) {
 
 /**
  * @param {object} o
- * @param {object} o.adapter  agents/claude.js 또는 agents/antigravity.js
+ * @param {object} o.adapter  agents/antigravity.js 어댑터
  * @param {{path:string, shell:boolean, args?:string[]}} o.binary  agents/binary.js의 resolveBinary 결과
  * @param {(ev:object)=>void} o.onEvent
  */

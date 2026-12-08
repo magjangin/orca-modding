@@ -7,7 +7,7 @@ const { buildPrompt } = require('./handoff')
 const { HttpError } = require('./http')
 const { AGENT_IDS, LABEL, OTHER, PERMISSIONS, EFFORT_LEVELS, resolveLaunch } = require('./agents/shared')
 
-const MISSING_SESSION_RE = /no conversation found|conversation .*not found|session .*not found|could not find|does not exist/i
+const MISSING_SESSION_RE = /no conversation found|conversation .*not found|session .*not found|invalid session|could not find|does not exist/i
 // 쿼터/사용량 초과/Rate limit/잔액 부족 감지 패턴
 const QUOTA_ERROR_RE = /quota|rate.?limit|exceeded|insufficient_quota|credit.?balance|too low|resource.?exhausted|overloaded|usage limit|hit your limit/i
 const FLUSH_MS = 50

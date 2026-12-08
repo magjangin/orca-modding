@@ -46,7 +46,7 @@ dialog input[type='text'] {
 }
 dialog input:focus,
 dialog textarea:focus {
-  border-color: var(--agy);
+  border-color: var(--pro);
 }
 dialog .ghost-btn {
   border-color: var(--border-strong);

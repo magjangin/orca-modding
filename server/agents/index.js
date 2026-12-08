@@ -1,15 +1,17 @@
 'use strict'
-// 에이전트 목록: CLI 찾기, 버전·모델 목록 확인, 사용량·MCP 조회, 화면에 보낼 공개 정보.
-// 모델 목록은 확인할 때마다 저장해 두고 다음 실행에서 먼저 보여 준다 (CLI 확인에 몇 초 걸림).
+// 에이전트 목록: Antigravity(agy) CLI 찾기, 버전·모델 목록 확인, 사용량·MCP·플러그인 조회.
+// Ultra / Pro 두 슬롯은 같은 agy CLI를 공유하지만 독립 세션·독립 모델로 협업한다.
 const fs = require('node:fs')
 const os = require('node:os')
 const { execFile } = require('node:child_process')
 const store = require('../store')
 const { resolveBinary } = require('./binary')
-const claude = require('./claude')
-const antigravity = require('./antigravity')
+const { createAntigravityAdapter } = require('./antigravity')
 
-const ADAPTERS = { claude, antigravity }
+const ADAPTERS = {
+  ultra: createAntigravityAdapter('ultra'),
+  pro: createAntigravityAdapter('pro')
+}
 const STATUS_TTL_MS = 60 * 1000
 
 /** CLI를 한 번 실행한다. → { ok, stdout, error } */
@@ -48,44 +50,53 @@ function isDir(p) {
 
 function createAgentRegistry({ getSettings, onChange }) {
   const modelCache = store.loadModelCache()
+  const cachedModels = modelCache.ultra || modelCache.pro || modelCache.antigravity || null
   const agents = {}
   for (const [id, adapter] of Object.entries(ADAPTERS)) {
-    agents[id] = { adapter, binary: null, version: null, versionCheck: null, models: modelCache[id] || adapter.models }
+    agents[id] = { adapter, binary: null, version: null, versionCheck: null, models: cachedModels || adapter.models }
   }
-  const statusCache = new Map() // `${kind}:${agent}:${cwd}` → { at, promise }
+  const statusCache = new Map() // `${kind}:${cwd}` → { at, promise }
 
-  async function checkVersion(info) {
-    const r = await runOnce(info, ['--version'], { timeout: 15000 })
-    info.version = r.ok ? r.stdout.trim().split(/\r?\n/)[0].slice(0, 60) : null
+  async function checkSharedVersion(primary) {
+    const r = await runOnce(primary, ['--version'], { timeout: 15000 })
+    const ver = r.ok ? r.stdout.trim().split(/\r?\n/)[0].slice(0, 60) : null
+    for (const info of Object.values(agents)) info.version = ver
     onChange()
   }
 
-  async function refreshModels(id, info) {
-    const probe = info.adapter.modelProbe
-    const r = await runOnce(info, probe.args, { stdin: probe.stdin, timeout: 45000 })
+  async function refreshSharedModels(primary) {
+    const probe = primary.adapter.modelProbe
+    const r = await runOnce(primary, probe.args, { stdin: probe.stdin, timeout: 45000 })
     const models = r.ok ? probe.parse(r.stdout) : []
     if (!models.length) return
-    info.models = models
-    modelCache[id] = models
+    for (const [id, info] of Object.entries(agents)) {
+      info.models = models
+      modelCache[id] = models
+    }
     store.saveModelCache(modelCache)
     onChange()
   }
 
-  /** 설정의 CLI 경로로 실행 파일을 다시 찾고, 버전·모델 목록을 백그라운드로 확인한다. */
+  /** 설정의 CLI 경로로 agy 실행 파일을 찾고, 버전·모델 목록을 백그라운드로 확인한다. */
   function detect() {
     const settings = getSettings()
     statusCache.clear()
-    for (const [id, info] of Object.entries(agents)) {
-      info.binary = resolveBinary(info.adapter.binaryName, settings[`${id}Path`] || '')
+    const binary = resolveBinary('agy', settings.antigravityPath || '')
+    for (const info of Object.values(agents)) {
+      info.binary = binary
       info.version = null
       info.versionCheck = null
-      if (!info.binary) continue
-      info.versionCheck = checkVersion(info)
-      refreshModels(id, info)
     }
+    if (!binary) {
+      onChange()
+      return
+    }
+    const primary = agents.ultra
+    const verPromise = checkSharedVersion(primary)
+    for (const info of Object.values(agents)) info.versionCheck = verPromise
+    refreshSharedModels(primary)
   }
 
-  // Why: 사용량 조회는 서버 쪽 한도가 있어(Orca: 자주 부르면 429) 잠깐 기억해 두고, 새로 고침을 눌렀을 때만 다시 부른다.
   function cached(key, force, load) {
     const hit = statusCache.get(key)
     if (hit && !force && Date.now() - hit.at < STATUS_TTL_MS) return hit.promise
@@ -97,11 +108,11 @@ function createAgentRegistry({ getSettings, onChange }) {
     return promise
   }
 
-  /** 남은 사용량(쿼터). → { plan, groups, notes } 또는 { error } */
+  /** 남은 사용량(쿼터). 두 슬롯이 같은 agy를 쓰므로 조회를 공유해 중복 호출을 피한다. */
   function fetchUsage(id, { force = false } = {}) {
     const info = agents[id]
-    return cached(`usage:${id}`, force, async () => {
-      if (!info.binary) return { error: 'CLI를 찾을 수 없습니다' }
+    return cached('usage:agy', force, async () => {
+      if (!info.binary) return { error: 'Antigravity CLI(agy)를 찾을 수 없습니다' }
       const probe = info.adapter.usageProbe
       if (probe.minVersion) {
         await info.versionCheck
@@ -115,25 +126,24 @@ function createAgentRegistry({ getSettings, onChange }) {
     })
   }
 
-  /** 쓸 수 있는 MCP 서버. cwd는 프로젝트 범위 서버를 찾을 작업 폴더. → { servers } 또는 { error } */
+  /** 쓸 수 있는 MCP 서버. */
   function fetchMcp(id, { cwd, force = false } = {}) {
     const info = agents[id]
     const dir = isDir(cwd) ? cwd : os.homedir()
-    return cached(`mcp:${id}:${dir}`, force, async () => {
-      if (!info.binary) return { error: 'CLI를 찾을 수 없습니다' }
+    return cached(`mcp:agy:${dir}`, force, async () => {
+      if (!info.binary) return { error: 'Antigravity CLI(agy)를 찾을 수 없습니다' }
       const probe = info.adapter.mcpProbe
       const r = await runOnce(info, probe.args, { cwd: dir, timeout: 60000 })
-      // Why: 일부 서버가 연결에 실패하면 종료 코드가 0이 아닐 수 있지만, 목록 자체는 그대로 보여 준다.
       const servers = probe.parse(r.stdout)
       return r.ok || servers.length ? { servers, cwd: dir } : { error: r.error || 'MCP 목록을 읽지 못했습니다' }
     })
   }
 
-  /** 설치된 플러그인·스킬. → { plugins } 또는 { error } */
+  /** 설치된 플러그인·스킬. */
   function fetchPlugins(id, { force = false } = {}) {
     const info = agents[id]
-    return cached(`plugins:${id}`, force, async () => {
-      if (!info.binary) return { error: 'CLI를 찾을 수 없습니다' }
+    return cached('plugins:agy', force, async () => {
+      if (!info.binary) return { error: 'Antigravity CLI(agy)를 찾을 수 없습니다' }
       const probe = info.adapter.pluginProbe
       if (!probe) return { plugins: [] }
       const r = await runOnce(info, probe.args, { timeout: 30000 })

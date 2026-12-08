@@ -1,5 +1,5 @@
-// 사용량 · MCP 창: 에이전트별 남은 사용 한도(쿼터)와 쓸 수 있는 MCP 서버 목록.
-import { $, esc, state, AGENTS, LABEL, ICON, api, currentCwd, fmtUntil } from './core.js'
+// 계정 · MCP 창: 프로필별 로그인 계정과 쓸 수 있는 MCP 서버·스킬 목록.
+import { $, esc, state, AGENTS, LABEL, ICON, api, currentCwd, fmtUntil, toast } from './core.js'
 
 const MCP_STATUS = {
   connected: ['연결됨', 'good'],
@@ -9,8 +9,10 @@ const MCP_STATUS = {
   enabled: ['켜짐', 'good'],
   disabled: ['꺼짐', 'muted']
 }
-// agy는 `mcp list`에서 연결을 확인하지 않고 설정 상태만 알려 준다.
-const MCP_NOTE = { antigravity: '설정에서 켜고 끈 상태만 보여 줍니다 (연결 확인 없음)' }
+const MCP_NOTE = {
+  ultra: '설정에서 켜고 끈 상태만 보여 줍니다 (연결 확인 없음)',
+  pro: '설정에서 켜고 끈 상태만 보여 줍니다 (연결 확인 없음)'
+}
 
 let loadSeq = 0
 
@@ -34,10 +36,10 @@ function windowHtml(w) {
 
 function usageHtml(u) {
   if (u.error) return errorHtml(u.error)
-  const groups = u.groups
+  const groups = (u.groups || [])
     .map((g) => (g.name ? `<div class="quota-group"${g.hint ? ` title="${esc(g.hint)}"` : ''}>${esc(g.name)}</div>` : '') + g.windows.map(windowHtml).join(''))
     .join('')
-  const notes = u.notes.map((n) => `<p class="status-note">${esc(n)}</p>`).join('')
+  const notes = (u.notes || []).map((n) => `<p class="status-note">${esc(n)}</p>`).join('')
   return groups || notes ? groups + notes : emptyHtml('한도 정보가 없습니다')
 }
 

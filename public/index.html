@@ -62,16 +62,16 @@
       <section id="messages" aria-live="polite"></section>
 
       <footer id="composer-wrap">
-        <div id="composer" data-agent="claude">
+        <div id="composer" data-agent="ultra">
           <div class="composer-top">
             <div id="target-switch" class="target-switch" role="radiogroup" aria-label="보낼 대상">
-              <button type="button" data-agent="claude" role="radio">
-                <span class="avatar xs"><svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/></g></svg></span>
-                Claude
+              <button type="button" data-agent="ultra" role="radio">
+                <span class="avatar xs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3c.6 4.4 2.6 6.4 7 7-4.4.6-6.4 2.6-7 7-.6-4.4-2.6-6.4-7-7 4.4-.6 6.4-2.6 7-7Z" fill="currentColor"/><path d="M18.5 14c.3 1.7 1.1 2.5 2.8 2.8-1.7.3-2.5 1.1-2.8 2.8-.3-1.7-1.1-2.5-2.8-2.8 1.7-.3 2.5-1.1 2.8-2.8Z" fill="currentColor"/></svg></span>
+                Gemini 4 Neon
               </button>
-              <button type="button" data-agent="antigravity" role="radio">
-                <span class="avatar xs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5 12 5l7.5 14.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="15.2" r="2.1" fill="currentColor"/></svg></span>
-                Antigravity
+              <button type="button" data-agent="pro" role="radio">
+                <span class="avatar xs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.7 5.2 3.1 7.6 8.3 8.3-5.2.7-7.6 3.1-8.3 8.3-.7-5.2-3.1-7.6-8.3-8.3 5.2-.7 7.6-3.1 8.3-8.3Z" fill="currentColor"/></svg></span>
+                Gemini 4 Hydrogen
               </button>
             </div>
             <span class="tab-hint"><kbd>Tab</kbd> 전환</span>
@@ -105,7 +105,7 @@
     <dialog id="folder-dialog">
       <form id="folder-form" method="dialog">
         <h3>작업 폴더</h3>
-        <p class="note">Claude와 Antigravity가 이 폴더에서 함께 작업합니다.</p>
+        <p class="note">Gemini 4 Neon과 Gemini 4 Hydrogen이 이 폴더에서 함께 작업합니다.</p>
         <div class="row">
           <input id="folder-input" type="text" spellcheck="false" placeholder="H:\source\repos\my-mod" />
           <button type="button" id="folder-browse" class="ghost-btn">찾아보기…</button>
@@ -135,12 +135,9 @@
           <small>핑퐁이 켜져 있으면 답변이 끝날 때마다 이 문장과 함께 상대 에이전트에게 넘어갑니다.</small>
         </label>
         <label class="field">
-          <span>Claude CLI 경로</span>
-          <input id="set-claude" type="text" spellcheck="false" />
-        </label>
-        <label class="field">
           <span>Antigravity CLI(agy) 경로</span>
           <input id="set-agy" type="text" spellcheck="false" />
+          <small>Gemini 4 Neon과 Gemini 4 Hydrogen 두 슬롯 모두 이 agy CLI를 사용하며, 각 슬롯별로 독립 대화 세션과 모델을 고를 수 있습니다.</small>
         </label>
         <label class="field checkbox-field">
           <input id="set-failover" type="checkbox" />
@@ -162,7 +159,7 @@
           새로 고침
         </button>
       </div>
-      <p class="note">각 CLI가 알려 주는 남은 사용 한도와, 지금 작업 폴더에서 쓸 수 있는 MCP 서버입니다.</p>
+      <p class="note">Antigravity CLI(agy)가 알려 주는 남은 사용 한도와, 지금 작업 폴더에서 쓸 수 있는 MCP 서버·플러그인입니다.</p>
       <div id="status-grid" class="status-grid"></div>
       <form method="dialog">
         <menu><button value="close" class="ghost-btn">닫기</button></menu>

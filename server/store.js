@@ -22,11 +22,18 @@ const initialCwd = fs.existsSync(DEFAULT_REPOS_ROOT) ? DEFAULT_REPOS_ROOT : os.h
 
 const DEFAULT_SETTINGS = {
   lastCwd: initialCwd,
-  claudePath: '',
   antigravityPath: '',
   autoFailover: true,
   relayPrompt:
-    '직전 에이전트의 작업 내역과 실제 파일 상태를 확인해줘.\n1. 작업 폴더의 `계획문서.md`가 공용 체크리스트다. 없으면 현재 목표와 남은 작업을 `- [ ]` 항목으로 만들고, 있으면 미완료 항목(`- [ ]`)을 기준으로 작업을 이어가며 완료한 항목은 `- [x]`로 갱신해. 상대가 적은 항목이 실제 코드와 맞는지도 확인하고 틀렸으면 고쳐.\n2. 중단되었거나 남은 작업이 있다면 실제 코드를 확인하며 바로 이어서 구현해.\n3. 명백한 버그, 빌드/테스트 오류, 요구사항 누락만 수정하고, 정상 작동하는 코드를 단순 스타일 차이로 재수정하지 마.\n4. 모든 작업과 테스트 검증이 끝났다면 억지로 코드를 고치지 말고 완료 상태만 짧게 브리핑해.\n불필요한 인사말이나 중복 요약은 생략하고 반드시 한국어로만 답변해.'
+    '직전 에이전트의 작업 내역과 실제 파일 상태를 감사하고 아래 항목을 순서대로 수행해줘.\n' +
+    '1. 공용 체크리스트(`계획문서.md`): 없으면 현재 목표와 남은 작업을 `- [ ]`로 만들고, 있으면 미완료 항목을 이어서 구현하며 완료 항목은 `- [x]`로 갱신해. 상대 기록이 실제 코드와 다르면 바로잡아.\n' +
+    '2. 모든 파일 감사 & 개선점 찾기: 프로젝트 전체 파일을 훑어 버그, 누락된 요구사항, 엣지케이스, 데드코드를 찾아 수정해.\n' +
+    '3. 업데이트 내성 강화: 게임·엔진·외부 의존성 업데이트에 깨지기 쉬운 하드코딩·취약한 패턴이 있다면 방어 로직과 폴백을 보강해 (해당 없는 프로젝트면 생략).\n' +
+    '4. 병목 해결: 성능 저하, 불필요한 I/O·중복 호출, 메모리/리소스 누수가 있으면 최적화해.\n' +
+    '5. 문서화 강화: 변경 사항에 맞게 `README.md`, `AGENTS.md`/`CLAUDE.md`, 핵심 주석을 최신화해.\n' +
+    '6. 검증·청소·Git/릴리즈: 빌드와 테스트를 실행해 통과를 확인한 뒤 임시/찌꺼기 파일을 청소하고, 변경이 있으면 커밋·푸시·머지까지 정리해. (배포 가능한 프로젝트이고 실질적인 변경이 완료됐다면 릴리즈 버전 업·배포도 진행)\n' +
+    '7. 모든 감사·검증·정리가 끝나 더 손댈 곳이 없다면 억지로 코드를 고치지 말고 완료 브리핑 마지막에 `[DONE]`을 붙여 핑퐁을 종료해.\n' +
+    '불필요한 인사말이나 중복 요약은 생략하고 반드시 한국어로만 답변해.'
 }
 
 function newId() {
@@ -51,7 +58,7 @@ function saveSettings(settings) {
   writeAtomic(SETTINGS_FILE, JSON.stringify(settings, null, 2))
 }
 
-/** 에이전트별 마지막 모델 목록 ({ claude: [...], antigravity: [...] }). */
+/** 에이전트별 마지막 모델 목록 ({ ultra: [...], pro: [...] }). */
 function loadModelCache() {
   try {
     return JSON.parse(fs.readFileSync(MODEL_CACHE_FILE, 'utf8')) || {}
@@ -74,6 +81,8 @@ function loadAll() {
     if (!name.endsWith('.json')) continue
     try {
       const conv = JSON.parse(fs.readFileSync(path.join(CONV_DIR, name), 'utf8'))
+      conv.sessions = { ultra: null, pro: null, ...(conv.sessions || {}) }
+      conv.seen = { ultra: -1, pro: -1, ...(conv.seen || {}) }
       // Why: 앱이 응답 도중 꺼졌다면 그 메시지는 더 이상 스트리밍 중이 아니다.
       for (const m of conv.messages) {
         if (m.status === 'streaming') {
@@ -116,8 +125,8 @@ function create(cwd) {
     cwd,
     createdAt: now,
     updatedAt: now,
-    sessions: { claude: null, antigravity: null },
-    seen: { claude: -1, antigravity: -1 },
+    sessions: { ultra: null, pro: null },
+    seen: { ultra: -1, pro: -1 },
     messages: []
   }
   cache.set(conv.id, conv)

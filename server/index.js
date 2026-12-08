@@ -104,8 +104,8 @@ function startServer({ port = 0, host = '127.0.0.1' } = {}) {
         if (!validDir(body.cwd)) throw new HttpError(400, `폴더가 없습니다: ${body.cwd}`)
         conv.cwd = body.cwd
         // Why: CLI 세션은 폴더별로 저장되므로 폴더가 바뀌면 새 세션을 열고 대화 전체를 컨텍스트로 넘긴다.
-        conv.sessions = { claude: null, antigravity: null }
-        conv.seen = { claude: -1, antigravity: -1 }
+        conv.sessions = { ultra: null, pro: null }
+        conv.seen = { ultra: -1, pro: -1 }
         conv.messages.push({ id: store.newId(), role: 'system', text: `작업 폴더 변경 → ${body.cwd}`, createdAt: Date.now() })
         rememberCwd(body.cwd)
       }
@@ -153,7 +153,7 @@ function startServer({ port = 0, host = '127.0.0.1' } = {}) {
     if (route === 'settings' && method === 'POST') {
       const body = await readBody(req)
       const next = { ...settings }
-      for (const key of ['relayPrompt', 'claudePath', 'antigravityPath']) {
+      for (const key of ['relayPrompt', 'antigravityPath']) {
         if (typeof body[key] === 'string') next[key] = body[key].trim()
       }
       if (typeof body.autoFailover === 'boolean') next.autoFailover = body.autoFailover

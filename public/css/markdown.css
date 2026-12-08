@@ -52,9 +52,9 @@
   margin: 1.1em 0;
 }
 .md a {
-  color: var(--agy);
+  color: var(--pro);
   text-decoration: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--agy) 35%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--pro) 35%, transparent);
 }
 .md a:hover {
   border-bottom-color: currentColor;

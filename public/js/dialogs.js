@@ -71,11 +71,9 @@ async function applyFolder() {
 // ── 설정 ──────────────────────────────────────────────
 function openSettings() {
   $('#set-relay').value = state.settings.relayPrompt || ''
-  $('#set-claude').value = state.settings.claudePath || ''
   $('#set-agy').value = state.settings.antigravityPath || ''
   $('#set-failover').checked = state.settings.autoFailover !== false
-  $('#set-claude').placeholder = (state.agents.claude || {}).path || '자동 감지 (PATH의 claude)'
-  $('#set-agy').placeholder = (state.agents.antigravity || {}).path || '자동 감지 (PATH의 agy)'
+  $('#set-agy').placeholder = (state.agents.ultra || {}).path || '자동 감지 (PATH의 agy)'
   $('#set-datadir').textContent = state.dataDir
   $('#settings-dialog').showModal()
 }
@@ -84,7 +82,6 @@ async function saveSettings() {
   try {
     const res = await api('POST', '/api/settings', {
       relayPrompt: $('#set-relay').value,
-      claudePath: $('#set-claude').value,
       antigravityPath: $('#set-agy').value,
       autoFailover: $('#set-failover').checked
     })

@@ -5,7 +5,7 @@ import { openStatusDialog } from './status.js'
 
 function convItemHtml(c) {
   const active = state.current && state.current.id === c.id
-  const dots = c.agents.map((a) => `<span class="dot agent-${a}" title="${LABEL[a]}"></span>`).join('')
+  const dots = c.agents.map((a) => `<span class="dot agent-${a}" title="${LABEL[a] || a}"></span>`).join('')
   return `<div class="conv-item${active ? ' active' : ''}" data-id="${c.id}" tabindex="0">
     <div class="conv-title">${isRunning(c.id) ? '<span class="spin"></span>' : ''}${esc(c.title)}</div>
     <div class="conv-sub">${dots}<span>${esc(baseName(c.cwd))}</span><span class="ago">${fmtAgo(c.updatedAt)}</span></div>

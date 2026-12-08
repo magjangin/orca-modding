@@ -1,5 +1,5 @@
 'use strict'
-// 실제 CLI 출력(2026-10 기준 claude 2.1.293, agy 1.3.5)을 녹화한 줄로 파서와 컨텍스트 전달을 검증한다.
+// Antigravity CLI(agy) 기반 Gemini Ultra / Gemini Pro 듀오 파서, 모델 그룹핑, 컨텍스트 전달을 검증한다.
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -9,8 +9,8 @@ const path = require('node:path')
 // Why: orchestrator가 store를 불러오면 데이터 폴더를 만들고 읽는다. 실제 ~/.orca-duo를 건드리지 않게 임시 폴더로 돌린다.
 process.env.ORCA_DUO_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-duo-test-'))
 
-const claude = require('../server/agents/claude')
 const antigravity = require('../server/agents/antigravity')
+const ultra = antigravity.createAntigravityAdapter('ultra')
 const { resolveLaunch } = require('../server/agents/shared')
 const { fromCmdShim } = require('../server/agents/binary')
 const { versionAtLeast } = require('../server/agents')
@@ -26,38 +26,9 @@ function collect(adapter, lines) {
   return events
 }
 
-test('claude: 세션·텍스트 델타·도구·결과를 공통 이벤트로 바꾼다', () => {
-  const events = collect(claude, [
-    '{"type":"system","subtype":"init","session_id":"s-1","model":"claude-haiku-5-5"}',
-    '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}},"parent_tool_use_id":null}',
-    '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"po"}},"parent_tool_use_id":null}',
-    '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ng"}},"parent_tool_use_id":null}',
-    '{"type":"assistant","message":{"content":[{"type":"text","text":"pong"},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"a.txt"}}]},"parent_tool_use_id":null}',
-    '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"hello"}]},"parent_tool_use_id":null}',
-    '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"sub"}},"parent_tool_use_id":"task-9"}',
-    '{"type":"result","subtype":"success","is_error":false,"duration_ms":1384,"result":"pong","session_id":"s-1","total_cost_usd":0.0037,"usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":20,"output_tokens":4},"permission_denials":[{"tool_name":"Bash"}]}'
-  ])
-  assert.deepEqual(events[0], { type: 'session', sessionId: 's-1', model: 'claude-haiku-5-5' })
-  const text = events.filter((e) => e.type === 'text').map((e) => e.delta).join('')
-  assert.equal(text, 'pong', '서브에이전트 스트림과 완성 메시지 텍스트는 중복으로 싣지 않는다')
-  const tools = events.filter((e) => e.type === 'tool')
-  assert.equal(tools[0].name, 'Read')
-  assert.equal(tools[1].output, 'hello')
-  assert.equal(tools[1].status, 'done')
-  const done = events.at(-1)
-  assert.equal(done.type, 'done')
-  assert.equal(done.tokens, 36)
-  assert.deepEqual(done.deniedTools, ['Bash'])
-})
-
-test('claude: 스트림 델타가 없으면 result 텍스트로 채운다', () => {
-  const events = collect(claude, ['{"type":"result","is_error":false,"result":"only result","session_id":"s"}'])
-  assert.equal(events[0].delta, 'only result')
-})
-
 test('antigravity: init·도구 step·텍스트 step·result', () => {
-  const events = collect(antigravity, [
-    '{"event":"init","conversation_id":"c-1","init":{"model":"gemini-3.8-flash-low"}}',
+  const events = collect(ultra, [
+    '{"event":"init","conversation_id":"c-1","init":{"model":"gemini-4-neon-medium"}}',
     '{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":0,"state":"DONE","step_type":"user_input"}}',
     '{"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"view_file","tool_info":{"name":"view_file","parameters":{"AbsolutePath":"C:\\\\x\\\\sample.txt"}}}}',
     '{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"tool","tool_name":"view_file","tool_info":{"name":"view_file","parameters":{"AbsolutePath":"C:\\\\x\\\\sample.txt"},"output":"2 lines, 6 bytes"}}}',
@@ -65,7 +36,7 @@ test('antigravity: init·도구 step·텍스트 step·result', () => {
     '{"event":"step_update","step_update":{"step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"`hello`"}}',
     '{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","response":"내용은 `hello`","duration_seconds":5.07,"usage":{"total_tokens":19963}}}'
   ])
-  assert.deepEqual(events[0], { type: 'session', sessionId: 'c-1', model: 'gemini-3.8-flash-low' })
+  assert.deepEqual(events[0], { type: 'session', sessionId: 'c-1', model: 'gemini-4-neon-medium' })
   const tools = events.filter((e) => e.type === 'tool')
   assert.equal(tools.length, 2)
   assert.equal(tools[0].id, tools[1].id)
@@ -80,7 +51,7 @@ test('antigravity: init·도구 step·텍스트 step·result', () => {
 })
 
 test('antigravity: 오류 result는 isError', () => {
-  const events = collect(antigravity, [
+  const events = collect(ultra, [
     '{"event":"result","result":{"conversation_id":"x","status":"ERROR","response":"","error":"boom"}}'
   ])
   assert.equal(events[0].isError, true)
@@ -90,101 +61,125 @@ test('antigravity: 오류 result는 isError', () => {
 test('antigravity: stdin 페이로드와 인자', () => {
   const payload = JSON.parse(antigravity.stdinPayload('안녕 "따옴표"'))
   assert.deepEqual(payload, { event: 'user', message: { role: 'user', content: '안녕 "따옴표"' } })
-  const args = antigravity.buildArgs({ sessionId: 'c-1', model: 'gemini-x', permission: 'plan' })
-  assert.deepEqual(args, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--conversation', 'c-1', '--model', 'gemini-x', '--mode', 'plan'])
+  const args = antigravity.buildArgs({ sessionId: 'c-1', model: 'gemini-4-neon-medium', permission: 'plan' })
+  assert.deepEqual(args, [
+    '--input-format',
+    'stream-json',
+    '--output-format',
+    'stream-json',
+    '--conversation',
+    'c-1',
+    '--model',
+    'gemini-4-neon-medium',
+    '--mode',
+    'plan'
+  ])
   assert.deepEqual(antigravity.parseModels('Fetching available models...\na-1\tA One\nb-2\tB Two\n'), [
     { id: 'a-1', label: 'A One' },
     { id: 'b-2', label: 'B Two' }
   ])
 })
 
-test('claude: 인자와 자식 환경변수 정리', () => {
-  assert.deepEqual(claude.buildArgs({ sessionId: null, model: 'default', permission: 'full' }).slice(-1), ['--dangerously-skip-permissions'])
-  assert.ok(claude.buildArgs({ sessionId: 's', model: 'opus', permission: 'edit' }).join(' ').includes('--resume s --model opus --permission-mode acceptEdits'))
-  const env = claude.buildEnv({ PATH: 'x', CLAUDECODE: '1', claude_code_session_id: 'abc' })
-  assert.deepEqual(env, { PATH: 'x' })
+test('antigravity: 노력 단계별 모델을 계열 하나로 묶는다', () => {
+  const models = antigravity.MODEL_PROBE.parse(
+    'Fetching available models...\ngemini-4-neon-medium\tGemini 4 Neon (Medium)\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngemini-4-neon-high\tGemini 4 Neon (High)\nsolo\tSolo\n'
+  )
+  assert.equal(models[0].id, 'default')
+  assert.deepEqual(models[1], {
+    id: 'gemini-4-neon',
+    label: 'Gemini 4 Neon',
+    efforts: ['low', 'medium', 'high'],
+    variants: { medium: 'gemini-4-neon-medium', low: 'gemini-4-neon-low', high: 'gemini-4-neon-high' },
+    defaultEffort: 'high'
+  })
+  assert.deepEqual(models[2], { id: 'solo', label: 'Solo', efforts: [] })
+  assert.deepEqual(antigravity.MODEL_PROBE.parse('Fetching available models...\n'), [])
 })
 
-test('claude: list_models 응답에서 버전 붙은 이름과 노력 단계를 읽는다', () => {
-  const stdout = [
-    '{"type":"system","subtype":"hook_started"}',
+test('antigravity: /usage 남은 비율을 사용률로, mcp list 표와 plugin list를 읽는다', () => {
+  const usage = antigravity.USAGE_PROBE.parse(
     JSON.stringify({
-      type: 'control_response',
-      response: {
-        subtype: 'success',
-        request_id: 'duo-list_models',
-        response: {
-          models: [
-            { value: 'default', displayName: 'Default (recommended)', supportsEffort: true, supportedEffortLevels: ['high', 'low', 'max'] },
-            { value: 'opus', displayName: 'Opus 5.5', description: 'For complex work', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
-            { value: 'claude-haiku-4-5', displayName: 'Haiku 4.5' },
-            { value: 'cc-update-required-1', displayName: 'Fable 9 (disabled)', disabled: true }
+      status: 'SUCCESS',
+      num_turns: 0,
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                { window: '5h', name: 'Five Hour Limit Remaining', remaining_fraction: 0.895, reset_time: '2026-10-16T05:14:36Z' },
+                { window: 'weekly', name: 'Weekly', remaining_fraction: 1 }
+              ]
+            }
           ]
         }
       }
     })
-  ].join('\n')
-  assert.deepEqual(JSON.parse(JSON.stringify(claude.modelProbe.parse(stdout))), [
-    { id: 'default', label: '기본값', efforts: ['low', 'high', 'max'] },
-    { id: 'opus', label: 'Opus 5.5', hint: 'For complex work', resolved: 'claude-opus-5-5', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-    { id: 'claude-haiku-4-5', label: 'Haiku 4.5', efforts: [] }
-  ])
-  assert.deepEqual(claude.modelProbe.parse('{"type":"control_response","response":{"subtype":"error"}}'), [])
-  assert.ok(claude.buildArgs({ model: 'opus', effort: 'xhigh', permission: 'edit' }).join(' ').includes('--model opus --effort xhigh'))
-})
-
-test('antigravity: 노력 단계별 모델을 계열 하나로 묶는다', () => {
-  const models = antigravity.modelProbe.parse(
-    'Fetching available models...\ngemini-x-medium\tGemini X (Medium)\ngemini-x-low\tGemini X (Low)\ngemini-x-high\tGemini X (High)\nsolo\tSolo\n'
   )
-  assert.equal(models[0].id, 'default')
-  assert.deepEqual(models[1], {
-    id: 'gemini-x',
-    label: 'Gemini X',
-    efforts: ['low', 'medium', 'high'],
-    variants: { medium: 'gemini-x-medium', low: 'gemini-x-low', high: 'gemini-x-high' },
-    defaultEffort: 'high'
-  })
-  assert.deepEqual(models[2], { id: 'solo', label: 'Solo', efforts: [] })
-  assert.deepEqual(antigravity.modelProbe.parse('Fetching available models...\n'), [])
+  assert.deepEqual(usage.groups[0].windows, [
+    { label: '5시간', usedPercent: 10.5, resetsAt: '2026-10-16T05:14:36Z' },
+    { label: '주간', usedPercent: 0, resetsAt: null }
+  ])
+  assert.equal(antigravity.USAGE_PROBE.parse('{"status":"SUCCESS","response":"모델 답변"}'), null, '명령 응답이 아니면 버린다')
+  assert.ok(!antigravity.USAGE_PROBE.args.includes('--disable-slash-commands'))
+
+  const servers = antigravity.MCP_PROBE.parse(
+    'NAME                  TYPE   STATUS    COMMAND/URL\nmodding-support-tool  stdio  enabled   H:\\tools\\Modding Tool.exe mcp\nweb                   http   disabled  https://x.dev/mcp\n'
+  )
+  assert.deepEqual(servers, [
+    { name: 'modding-support-tool', type: 'stdio', target: 'H:\\tools\\Modding Tool.exe mcp', status: 'enabled' },
+    { name: 'web', type: 'http', target: 'https://x.dev/mcp', status: 'disabled' }
+  ])
+
+  const plugins = antigravity.PLUGIN_PROBE.parse(
+    'Installed plugins:\n- universal-modder (enabled, 0.2.0)\n    Source:     antigravity\n    Components: 12 skills\n'
+  )
+  assert.deepEqual(plugins, [{ name: 'universal-modder', status: 'enabled', version: '0.2.0', detail: '12 skills' }])
+  assert.ok(versionAtLeast('1.5.21', '1.1.11'))
+  assert.ok(!versionAtLeast('1.1.9', '1.1.11'))
+  assert.ok(!versionAtLeast(null, '1.1.11'))
 })
 
-test('resolveLaunch: 노력은 모델이 지원할 때만, agy 계열은 변형 ID로', () => {
+test('resolveLaunch: agy 계열은 변형 ID로 해석', () => {
   const agy = antigravity.groupModels([
     { id: 'g-low', label: 'G (Low)' },
     { id: 'g-high', label: 'G (High)' }
   ])
   assert.deepEqual(resolveLaunch(agy, 'g', 'low'), { model: 'g-low', effort: null, level: 'low' })
   assert.deepEqual(resolveLaunch(agy, 'g', 'max'), { model: 'g-high', effort: null, level: 'high' })
-  const cl = [
-    { id: 'opus', label: 'Opus 5.5', efforts: ['low', 'high'] },
-    { id: 'haiku', label: 'Haiku 4.5', efforts: [] }
-  ]
-  assert.deepEqual(resolveLaunch(cl, 'opus', 'high'), { model: 'opus', effort: 'high', level: 'high' })
-  assert.deepEqual(resolveLaunch(cl, 'haiku', 'high'), { model: 'haiku', effort: null, level: null })
-  assert.deepEqual(resolveLaunch(cl, 'unknown-model', 'high'), { model: 'unknown-model', effort: null, level: null })
+  assert.deepEqual(resolveLaunch(agy, 'unknown-model', 'high'), { model: 'unknown-model', effort: null, level: null })
 })
 
 test('normalizePrefs: 모르는 노력·권한 값은 기본값으로', () => {
-  const p = normalizePrefs({ claude: { model: 'opus', effort: 'xhigh', permission: 'full' }, antigravity: { effort: 'turbo', permission: 'root' } })
-  assert.deepEqual(p.claude, { model: 'opus', effort: 'xhigh', permission: 'full' })
-  assert.deepEqual(p.antigravity, { model: 'default', effort: 'default', permission: 'edit' })
+  const p = normalizePrefs({
+    ultra: { model: 'gemini-4-neon', effort: 'high', permission: 'full' },
+    pro: { effort: 'turbo', permission: 'root' }
+  })
+  assert.deepEqual(p.ultra, { model: 'gemini-4-neon', effort: 'high', permission: 'full' })
+  assert.deepEqual(p.pro, { model: 'default', effort: 'default', permission: 'edit' })
 })
 
-test('orchestrator: 고른 모델·노력이 CLI 인자까지 가고, 답변 meta에 남는다', async () => {
+test('orchestrator: 고른 모델·노력이 변형 ID로 CLI까지 전달되고 세션이 저장된다', async () => {
   const calls = []
-  // 진짜 CLI 대신 node로 claude 형식의 result 한 줄만 찍는 가짜 어댑터.
   const fake = {
-    ...claude,
+    ...ultra,
     buildArgs(o) {
       calls.push(o)
-      return ['-e', `process.stdout.write(${JSON.stringify(JSON.stringify({ type: 'result', is_error: false, result: 'ok', session_id: 's-1' }))} + '\\n')`]
+      return [
+        '-e',
+        `process.stdout.write(JSON.stringify({event:'init',conversation_id:'c-99',init:{model:'gemini-4-neon-high'}})+'\\n'+JSON.stringify({event:'result',result:{conversation_id:'c-99',status:'SUCCESS',response:'ok',usage:{total_tokens:10}}})+'\\n')`
+      ]
     }
   }
   const binary = { path: process.execPath, shell: false }
+  const models = antigravity.groupModels([
+    { id: 'gemini-4-neon-low', label: 'Gemini 4 Neon (Low)' },
+    { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' }
+  ])
   const agents = {
-    claude: { adapter: fake, binary, models: [{ id: 'opus', label: 'Opus 5.5', efforts: ['low', 'high'] }] },
-    antigravity: { adapter: fake, binary, models: [] }
+    ultra: { adapter: fake, binary, models },
+    pro: { adapter: fake, binary, models }
   }
   let resolveDone
   const done = new Promise((r) => (resolveDone = r))
@@ -194,26 +189,26 @@ test('orchestrator: 고른 모델·노력이 CLI 인자까지 가고, 답변 met
     getSettings: () => ({ relayPrompt: '', autoFailover: false })
   })
   const c = store.create(os.tmpdir())
-  orch.send(c.id, { agent: 'claude', text: 'hi', prefs: { claude: { model: 'opus', effort: 'high', permission: 'plan' } } })
+  orch.send(c.id, { agent: 'ultra', text: 'hi', prefs: { ultra: { model: 'gemini-4-neon', effort: 'high', permission: 'plan' } } })
   const reply = await done
-  assert.equal(calls[0].model, 'opus')
-  assert.equal(calls[0].effort, 'high')
+  assert.equal(calls[0].model, 'gemini-4-neon-high')
+  assert.equal(calls[0].effort, null)
   assert.equal(calls[0].permission, 'plan')
   assert.equal(reply.status, 'done')
   assert.equal(reply.meta.effort, 'high')
-  assert.equal(c.sessions.claude, 's-1')
+  assert.equal(c.sessions.ultra, 'c-99')
 })
 
-test('mention: 한글 멘션도 대상과 본문을 나눈다', async () => {
+test('mention: @neon / @hydrogen 한글·영문 멘션을 대상과 본문으로 나눈다', async () => {
   const { parseMention } = await import('../public/js/mention.js')
-  assert.deepEqual(parseMention('@클로드 버그 찾아줘'), { agent: 'claude', text: '버그 찾아줘' })
-  assert.deepEqual(parseMention('@안티 고쳐줘'), { agent: 'antigravity', text: '고쳐줘' })
-  assert.deepEqual(parseMention('@안티그래비티: 검토'), { agent: 'antigravity', text: '검토' })
-  assert.deepEqual(parseMention('@agy, 해줘'), { agent: 'antigravity', text: '해줘' })
-  assert.deepEqual(parseMention('@claude'), { agent: 'claude', text: '' })
-  assert.equal(parseMention('@claudex 안녕'), null, '이름 뒤에 글자가 붙으면 멘션이 아니다')
-  assert.equal(parseMention('@안티프래질 책'), null)
-  assert.equal(parseMention('메일은 a@claude 로'), null)
+  assert.deepEqual(parseMention('@네온 버그 찾아줘'), { agent: 'ultra', text: '버그 찾아줘' })
+  assert.deepEqual(parseMention('@하이드로젠 고쳐줘'), { agent: 'pro', text: '고쳐줘' })
+  assert.deepEqual(parseMention('@neon: 검토'), { agent: 'ultra', text: '검토' })
+  assert.deepEqual(parseMention('@hydrogen, 해줘'), { agent: 'pro', text: '해줘' })
+  assert.deepEqual(parseMention('@ultra'), { agent: 'ultra', text: '' })
+  assert.equal(parseMention('@neonx 안녕'), null)
+  assert.equal(parseMention('@프로그래밍 책'), null)
+  assert.equal(parseMention('메일은 a@neon 로'), null)
 })
 
 test('markdown: 로컬 파일 링크 및 Windows 드라이브 경로 링크를 지원한다', async () => {
@@ -261,115 +256,6 @@ test('binary: npm .cmd 셈에서 실제 대상을 꺼낸다 (node.exe 줄은 건
   assert.equal(fromCmdShim(shim('none.cmd', '@ECHO off\r\n"%dp0%\\missing.exe" %*\r\n')), null)
 })
 
-test('claude: get_usage 한도와 mcp list 연결 상태를 읽는다', () => {
-  const usage = claude.usageProbe.parse(
-    JSON.stringify({
-      type: 'control_response',
-      response: {
-        subtype: 'success',
-        request_id: 'duo-get_usage',
-        response: {
-          subscription_type: 'pro',
-          rate_limits: {
-            limits: [
-              { kind: 'session', group: 'session', percent: 3, resets_at: '2026-10-16T09:00:00Z' },
-              { kind: 'weekly_scoped', group: 'weekly', percent: 40, scope: { model: { display_name: 'Fable' } } }
-            ],
-            extra_usage: { is_enabled: true, used_credits: 6250, decimal_places: 2, currency: 'USD' }
-          }
-        }
-      }
-    })
-  )
-  assert.equal(usage.plan, 'Claude Pro')
-  assert.deepEqual(usage.groups[0].windows, [
-    { label: '5시간', usedPercent: 3, resetsAt: '2026-10-16T09:00:00Z' },
-    { label: '주간 · Fable', usedPercent: 40, resetsAt: null }
-  ])
-  assert.deepEqual(usage.notes, ['추가 사용 크레딧 $62.50 사용'])
-  assert.equal(claude.usageProbe.parse('{"type":"control_response","response":{"subtype":"error","request_id":"duo-get_usage"}}'), null)
-
-  const servers = claude.mcpProbe.parse(
-    [
-      'Checking MCP server health…',
-      '',
-      'claude.ai Docs: https://api.example.com/mcp - ✔ Connected',
-      'plugin:x:fal: https://mcp.fal.ai/mcp (HTTP) - ✘ Failed to connect — HTTP 401',
-      'rea: C:\\Program Files\\nodejs\\node.exe rea.mjs mcp - ✔ Connected',
-      'linear: https://mcp.linear.app/sse (SSE) - ! Needs authentication',
-      // 파이프로 받을 때(유니코드 터미널 아님)의 대체 표시
-      'piped: https://p.dev/mcp - √ Connected',
-      'broken: node b.js - × Failed to connect'
-    ].join('\n')
-  )
-  assert.deepEqual(servers, [
-    { name: 'claude.ai Docs', type: 'http', target: 'https://api.example.com/mcp', status: 'connected' },
-    { name: 'plugin:x:fal', type: 'http', target: 'https://mcp.fal.ai/mcp', status: 'failed', detail: 'HTTP 401' },
-    { name: 'rea', type: 'stdio', target: 'C:\\Program Files\\nodejs\\node.exe rea.mjs mcp', status: 'connected' },
-    { name: 'linear', type: 'sse', target: 'https://mcp.linear.app/sse', status: 'needs-auth' },
-    { name: 'piped', type: 'http', target: 'https://p.dev/mcp', status: 'connected' },
-    { name: 'broken', type: 'stdio', target: 'node b.js', status: 'failed' }
-  ])
-})
-
-test('antigravity: /usage 남은 비율을 사용률로, mcp list 표를 읽는다', () => {
-  const usage = antigravity.usageProbe.parse(
-    JSON.stringify({
-      status: 'SUCCESS',
-      num_turns: 0,
-      command: {
-        name: 'usage',
-        data: {
-          groups: [
-            {
-              name: 'Gemini Models',
-              buckets: [
-                { window: '5h', name: 'Five Hour Limit Remaining', remaining_fraction: 0.895, reset_time: '2026-10-16T05:14:36Z' },
-                { window: 'weekly', name: 'Weekly', remaining_fraction: 1 }
-              ]
-            }
-          ]
-        }
-      }
-    })
-  )
-  assert.deepEqual(usage.groups[0].windows, [
-    { label: '5시간', usedPercent: 10.5, resetsAt: '2026-10-16T05:14:36Z' },
-    { label: '주간', usedPercent: 0, resetsAt: null }
-  ])
-  assert.equal(usage.plan, 'Antigravity Pro')
-  assert.equal(antigravity.usageProbe.parse('{"status":"SUCCESS","response":"모델 답변"}'), null, '명령 응답이 아니면 버린다')
-  assert.ok(!antigravity.usageProbe.args.includes('--disable-slash-commands'), '/usage가 일반 프롬프트로 가면 턴을 쓴다')
-
-  const servers = antigravity.mcpProbe.parse(
-    'NAME                  TYPE   STATUS    COMMAND/URL\nmodding-support-tool  stdio  enabled   H:\\tools\\Modding Tool.exe mcp\nweb                   http   disabled  https://x.dev/mcp\n'
-  )
-  assert.deepEqual(servers, [
-    { name: 'modding-support-tool', type: 'stdio', target: 'H:\\tools\\Modding Tool.exe mcp', status: 'enabled' },
-    { name: 'web', type: 'http', target: 'https://x.dev/mcp', status: 'disabled' }
-  ])
-  assert.ok(versionAtLeast('agy 1.3.6', '1.1.11'))
-  assert.ok(!versionAtLeast('1.1.9', '1.1.11'))
-  assert.ok(!versionAtLeast(null, '1.1.11'))
-})
-
-test('claude & antigravity: plugin list 파싱 (universal-modder 및 스킬)', () => {
-  const agyPlugins = antigravity.pluginProbe.parse(
-    'Installed plugins:\n- google-antigravity-sdk (enabled, 0.0.9)\n    Source:     antigravity-plugins-official\n    Components: 1 skill\n- universal-modder (enabled, 0.2.0)\n    Source:     antigravity\n    Components: 12 skills\n'
-  )
-  assert.deepEqual(agyPlugins, [
-    { name: 'google-antigravity-sdk', status: 'enabled', version: '0.0.9', detail: '1 skill' },
-    { name: 'universal-modder', status: 'enabled', version: '0.2.0', detail: '12 skills' }
-  ])
-
-  const clPlugins = claude.pluginProbe.parse(
-    'Installed plugins:\n\n  > universal-modder@universal-modder\n    Version: 8370faa8e114\n    Scope: user\n    Status: √ enabled\n'
-  )
-  assert.deepEqual(clPlugins, [
-    { name: 'universal-modder', status: 'enabled', version: '8370faa8e114', detail: 'user' }
-  ])
-})
-
 function conv(messages, seen, sessions) {
   return { messages, seen, sessions }
 }
@@ -378,39 +264,39 @@ const a = (agent, text) => ({ role: 'assistant', agent, status: 'done', parts: [
 
 test('handoff: 처음 보내는 에이전트에게는 다른 쪽 대화를 넘긴다', () => {
   const c = conv(
-    [u('claude', '버그 찾아줘'), a('claude', 'foo.js 12행이 원인'), u('antigravity', '고쳐줘')],
-    { claude: 1, antigravity: -1 },
-    { claude: 's1', antigravity: null }
+    [u('ultra', '버그 찾아줘'), a('ultra', 'foo.js 12행이 원인'), u('pro', '고쳐줘')],
+    { ultra: 1, pro: -1 },
+    { ultra: 's1', pro: null }
   )
-  const { prompt, handoffCount } = buildPrompt(c, 'antigravity', 2)
+  const { prompt, handoffCount } = buildPrompt(c, 'pro', 2)
   assert.equal(handoffCount, 2)
-  assert.match(prompt, /\[사용자 → Claude\]\n버그 찾아줘/)
-  assert.match(prompt, /\[Claude의 답변\]\nfoo.js 12행이 원인/)
-  assert.ok(prompt.endsWith('[사용자 → Antigravity]\n고쳐줘'))
+  assert.match(prompt, /\[사용자 → Gemini 4 Neon\]\n버그 찾아줘/)
+  assert.match(prompt, /\[Gemini 4 Neon의 답변\]\nfoo.js 12행이 원인/)
+  assert.ok(prompt.endsWith('[사용자 → Gemini 4 Hydrogen]\n고쳐줘'))
 })
 
 test('handoff: 이미 본 대화는 다시 넘기지 않는다', () => {
   const c = conv(
-    [u('claude', 'A'), a('claude', 'B'), u('antigravity', 'C'), a('antigravity', 'D'), u('claude', 'E')],
-    { claude: 1, antigravity: 3 },
-    { claude: 's1', antigravity: 'c1' }
+    [u('ultra', 'A'), a('ultra', 'B'), u('pro', 'C'), a('pro', 'D'), u('ultra', 'E')],
+    { ultra: 1, pro: 3 },
+    { ultra: 's1', pro: 'c1' }
   )
-  const { prompt, handoffCount } = buildPrompt(c, 'claude', 4)
+  const { prompt, handoffCount } = buildPrompt(c, 'ultra', 4)
   assert.equal(handoffCount, 2)
-  assert.ok(!prompt.includes('[사용자 → Claude]\nA'))
-  assert.match(prompt, /\[Antigravity의 답변\]\nD/)
+  assert.ok(!prompt.includes('[사용자 → Gemini 4 Neon]\nA'))
+  assert.match(prompt, /\[Gemini 4 Hydrogen의 답변\]\nD/)
 
-  const same = conv([u('claude', 'A'), a('claude', 'B'), u('claude', 'C')], { claude: 1, antigravity: -1 }, { claude: 's1', antigravity: null })
-  assert.deepEqual(buildPrompt(same, 'claude', 2), { prompt: 'C', handoffCount: 0 })
+  const same = conv([u('ultra', 'A'), a('ultra', 'B'), u('ultra', 'C')], { ultra: 1, pro: -1 }, { ultra: 's1', pro: null })
+  assert.deepEqual(buildPrompt(same, 'ultra', 2), { prompt: 'C', handoffCount: 0 })
 })
 
 test('handoff: 세션이 없으면(폴더 변경 등) 자기 대화까지 전체를 넘긴다', () => {
   const c = conv(
-    [u('claude', 'A'), a('claude', 'B'), { role: 'system', text: '폴더 변경' }, u('claude', 'C')],
-    { claude: -1, antigravity: -1 },
-    { claude: null, antigravity: null }
+    [u('ultra', 'A'), a('ultra', 'B'), { role: 'system', text: '폴더 변경' }, u('ultra', 'C')],
+    { ultra: -1, pro: -1 },
+    { ultra: null, pro: null }
   )
-  const { handoffCount, prompt } = buildPrompt(c, 'claude', 3)
+  const { handoffCount, prompt } = buildPrompt(c, 'ultra', 3)
   assert.equal(handoffCount, 2)
   assert.ok(!prompt.includes('폴더 변경'))
 })
@@ -420,7 +306,7 @@ test('failover: 쿼터/사용량 초과/Rate limit 에러 패턴을 정확히 �
     'rate_limit_error: You have exceeded your current quota',
     'Error: credit balance is too low to complete this request',
     'ResourceExhausted: 429 Resource has been exhausted (e.g. check quota)',
-    'Claude was overloaded: please try again later',
+    'Model was overloaded: please try again later',
     'insufficient_quota: check your plan and billing details',
     'You have hit your limit for today'
   ]
@@ -448,26 +334,20 @@ test('attachments: 첨부 이미지가 있으면 프롬프트에 경로를 포�
     createdAt: Date.now()
   })
   const c = conv(
-    [
-      attachUser('claude', '이 스크린샷 에러 분석해줘', [{ path: 'C:\\test\\shot.png', name: 'shot.png' }])
-    ],
-    { claude: -1, antigravity: -1 },
-    { claude: null, antigravity: null }
+    [attachUser('ultra', '이 스크린샷 에러 분석해줘', [{ path: 'C:\\test\\shot.png', name: 'shot.png' }])],
+    { ultra: -1, pro: -1 },
+    { ultra: null, pro: null }
   )
-  const { prompt } = buildPrompt(c, 'claude', 0)
+  const { prompt } = buildPrompt(c, 'ultra', 0)
   assert.match(prompt, /\[첨부 이미지: C:\\test\\shot\.png\]\n\n이 스크린샷 에러 분석해줘/)
 
   const c2 = conv(
-    [
-      attachUser('claude', '에러 났어', [{ path: 'C:\\img\\1.png' }]),
-      a('claude', '확인해볼게요'),
-      u('antigravity', '수정해줘')
-    ],
-    { claude: 1, antigravity: -1 },
-    { claude: 's1', antigravity: null }
+    [attachUser('ultra', '에러 났어', [{ path: 'C:\\img\\1.png' }]), a('ultra', '확인해볼게요'), u('pro', '수정해줘')],
+    { ultra: 1, pro: -1 },
+    { ultra: 's1', pro: null }
   )
-  const p2 = buildPrompt(c2, 'antigravity', 2).prompt
-  assert.match(p2, /\[사용자 → Claude\]\n\[첨부 이미지: C:\\img\\1\.png\]/)
+  const p2 = buildPrompt(c2, 'pro', 2).prompt
+  assert.match(p2, /\[사용자 → Gemini 4 Neon\]\n\[첨부 이미지: C:\\img\\1\.png\]/)
 })
 
 test('relay: [DONE] 조기 종료 트리거를 감지한다', () => {
@@ -478,4 +358,3 @@ test('relay: [DONE] 조기 종료 트리거를 감지한다', () => {
   assert.ok(!isRelayDone({ parts: [{ kind: 'tool', name: 'Bash' }] }))
   assert.ok(!isRelayDone(null))
 })
-

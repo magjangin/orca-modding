@@ -5,14 +5,14 @@ export const esc = escapeHtml
 export const $ = (sel) => document.querySelector(sel)
 
 const TOKEN = document.querySelector('meta[name="duo-token"]').content
-export const AGENTS = ['claude', 'antigravity']
-export const LABEL = { claude: 'Claude', antigravity: 'Antigravity' }
-export const OTHER = { claude: 'antigravity', antigravity: 'claude' }
+export const AGENTS = ['ultra', 'pro']
+export const LABEL = { ultra: 'Gemini 4 Neon', pro: 'Gemini 4 Hydrogen' }
+export const OTHER = { ultra: 'pro', pro: 'ultra' }
 export const ICON = {
-  claude:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/></g></svg>',
-  antigravity:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5 12 5l7.5 14.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="15.2" r="2.1" fill="currentColor"/></svg>'
+  ultra:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3c.6 4.4 2.6 6.4 7 7-4.4.6-6.4 2.6-7 7-.6-4.4-2.6-6.4-7-7 4.4-.6 6.4-2.6 7-7Z" fill="currentColor"/><path d="M18.5 14c.3 1.7 1.1 2.5 2.8 2.8-1.7.3-2.5 1.1-2.8 2.8-.3-1.7-1.1-2.5-2.8-2.8 1.7-.3 2.5-1.1 2.8-2.8Z" fill="currentColor"/></svg>',
+  pro:
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.7 5.2 3.1 7.6 8.3 8.3-5.2.7-7.6 3.1-8.3 8.3-.7-5.2-3.1-7.6-8.3-8.3 5.2-.7 7.6-3.1 8.3-8.3Z" fill="currentColor"/></svg>'
 }
 // 노력(effort) 단계 — 서버 agents/shared.js의 EFFORT_LEVELS와 같은 순서.
 export const EFFORT_LABEL = { low: '낮음', medium: '중간', high: '높음', xhigh: '엑스트라', max: '최대' }
@@ -26,10 +26,10 @@ export const state = {
   current: null,
   draftCwd: '',
   dataDir: '',
-  target: 'claude',
+  target: 'ultra',
   prefs: {
-    claude: { model: 'haiku', effort: 'medium', permission: 'edit' },
-    antigravity: { model: 'gemini-3.8-flash', effort: 'medium', permission: 'edit' }
+    ultra: { model: 'gemini-4-neon', effort: 'medium', permission: 'edit' },
+    pro: { model: 'gemini-4-hydrogen', effort: 'medium', permission: 'edit' }
   },
   autoAlternate: true,
   relayRounds: 0
@@ -44,17 +44,20 @@ export function loadPrefs() {
       if (typeof saved.autoAlternate === 'boolean') state.autoAlternate = saved.autoAlternate
       // 권한 동기화: 한 에이전트에서 선택한 권한(전체 자동 등)을 양쪽 모두에 일관되게 유지
       const perm =
-        (saved.prefs && (saved.prefs[state.target]?.permission || saved.prefs.claude?.permission || saved.prefs.antigravity?.permission)) ||
+        (saved.prefs &&
+          (saved.prefs[state.target]?.permission ||
+            saved.prefs.ultra?.permission ||
+            saved.prefs.pro?.permission ||
+            saved.prefs.claude?.permission)) ||
         state.prefs[state.target].permission ||
         'edit'
       for (const a of AGENTS) state.prefs[a].permission = perm
     }
-    // 모델·노력 고정: Claude Haiku 5.5 (중간) + Antigravity Gemini 3.8 Flash (중간)
-    if (!saved || saved.pinnedModel !== 'haiku-flash-med') {
-      state.prefs.claude.model = 'haiku'
-      state.prefs.claude.effort = 'medium'
-      state.prefs.antigravity.model = 'gemini-3.8-flash'
-      state.prefs.antigravity.effort = 'medium'
+    if (!saved || saved.pinnedModel !== 'agy-neon-hydrogen-v1') {
+      state.prefs.ultra.model = 'gemini-4-neon'
+      state.prefs.ultra.effort = 'medium'
+      state.prefs.pro.model = 'gemini-4-hydrogen'
+      state.prefs.pro.effort = 'medium'
       savePrefs()
     }
   } catch {}
@@ -63,7 +66,7 @@ export function savePrefs() {
   try {
     localStorage.setItem(
       'duo.prefs',
-      JSON.stringify({ target: state.target, prefs: state.prefs, autoAlternate: state.autoAlternate, pinnedModel: 'haiku-flash-med' })
+      JSON.stringify({ target: state.target, prefs: state.prefs, autoAlternate: state.autoAlternate, pinnedModel: 'agy-neon-hydrogen-v1' })
     )
   } catch {}
 }

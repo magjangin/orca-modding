@@ -50,10 +50,11 @@ function formatUserPrompt(m) {
 }
 
 function renderEntry(m) {
+  const name = LABEL[m.agent] || m.agent
   if (m.role === 'user') {
-    return `[사용자 → ${LABEL[m.agent]}]\n${clip(formatUserPrompt(m), PER_MESSAGE_LIMIT)}`
+    return `[사용자 → ${name}]\n${clip(formatUserPrompt(m), PER_MESSAGE_LIMIT)}`
   }
-  return `[${LABEL[m.agent]}의 답변]\n${clip(assistantText(m) || '(빈 응답)', PER_MESSAGE_LIMIT)}`
+  return `[${name}의 답변]\n${clip(assistantText(m) || '(빈 응답)', PER_MESSAGE_LIMIT)}`
 }
 
 /**
@@ -74,7 +75,7 @@ function buildPrompt(conv, agent, userIndex) {
   const body = (dropped ? `…(앞선 메시지 ${dropped}개 생략)…\n\n` : '') + entries.join('\n\n')
   const prompt =
     `<shared-context>\n` +
-    `이 대화는 사용자가 Claude와 Antigravity에게 번갈아 요청하는 공동 작업 스레드입니다. ` +
+    `이 대화는 사용자가 Gemini 4 Neon과 Gemini 4 Hydrogen에게 번갈아 요청하는 공동 작업 스레드입니다. ` +
     `당신(${LABEL[agent]})이 마지막으로 응답한 뒤 사용자와 ${other} 사이에 오간 내용입니다. ` +
     `같은 작업 폴더를 쓰므로 ${other}가 바꾼 파일이 있을 수 있습니다.\n` +
     `[지침] 코드, 파일 경로, 터미널 출력 등 기술 고유 명칭을 제외한 모든 설명·분석·답변은 반드시 한국어로 작성하세요.\n\n` +

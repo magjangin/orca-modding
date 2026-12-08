@@ -3,12 +3,12 @@
 //
 // 모델 목록 항목: { id, label, hint?, resolved?, efforts, variants?, defaultEffort? }
 //  - efforts: 고를 수 있는 노력 단계 (비어 있으면 화면에서 노력 칸을 숨긴다)
-//  - variants: agy처럼 노력이 모델 ID에 들어 있을 때 단계별 실제 모델 ID ({ low: 'gemini-x-low', … })
+//  - variants: 노력이 모델 ID에 들어 있을 때 단계별 실제 모델 ID
 //  - resolved: 별칭이 가리키는 실제 모델 ID (답변 아래 모델 이름을 다시 표시 이름으로 바꿀 때 쓴다)
 
-const AGENT_IDS = ['claude', 'antigravity']
-const LABEL = { claude: 'Claude', antigravity: 'Antigravity' }
-const OTHER = { claude: 'antigravity', antigravity: 'claude' }
+const AGENT_IDS = ['ultra', 'pro']
+const LABEL = { ultra: 'Gemini 4 Neon', pro: 'Gemini 4 Hydrogen' }
+const OTHER = { ultra: 'pro', pro: 'ultra' }
 const PERMISSIONS = ['plan', 'edit', 'full']
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 

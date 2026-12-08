@@ -9,7 +9,7 @@ const PERMISSIONS = [
   { id: 'edit', label: '편집 허용', hint: '파일 편집은 자동 승인, 명령 실행은 막힙니다' },
   { id: 'full', label: '전체 자동', hint: '확인 없이 명령까지 실행합니다 (주의)', tone: 'danger' }
 ]
-const RELAY_ITEMS = [0, 1, 2, 3, 5].map((n) => ({ id: String(n), label: n ? `핑퐁 ${n}회` : '핑퐁 끔' }))
+const RELAY_ITEMS = [0, 1, 2, 3, 5, 7].map((n) => ({ id: String(n), label: n ? `핑퐁 ${n}회` : '핑퐁 끔' }))
 
 const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`
 const ICONS = {
@@ -245,7 +245,7 @@ export function bindComposer() {
         for (const a of AGENTS) state.prefs[a].permission = id
         savePrefs()
         renderComposer()
-        if (id === 'full') toast('Claude와 Antigravity 모두 확인 없이 명령까지 실행합니다', 'warn')
+        if (id === 'full') toast('Gemini 4 Neon과 Gemini 4 Hydrogen 모두 확인 없이 명령까지 실행합니다', 'warn')
       }
     }),
     relay: createDropdown('relay', {

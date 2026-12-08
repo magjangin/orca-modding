@@ -13,10 +13,10 @@
   --code-bg: #f5f3ec;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 24px rgba(0, 0, 0, 0.06);
 
-  --claude: #c96442;
-  --claude-soft: rgba(217, 119, 87, 0.13);
-  --agy: #3d6ff2;
-  --agy-soft: rgba(61, 111, 242, 0.12);
+  --ultra: #7c4dff;
+  --ultra-soft: rgba(124, 77, 255, 0.13);
+  --pro: #2b6ef2;
+  --pro-soft: rgba(43, 110, 242, 0.12);
   --danger: #c4372f;
   --danger-soft: rgba(196, 55, 47, 0.1);
   --warn: #a8650a;
@@ -43,10 +43,10 @@
     --border-strong: #4a4945;
     --code-bg: #1e1e1c;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px rgba(0, 0, 0, 0.35);
-    --claude: #e08a6a;
-    --claude-soft: rgba(224, 138, 106, 0.16);
-    --agy: #7aa0ff;
-    --agy-soft: rgba(122, 160, 255, 0.16);
+    --ultra: #a98bff;
+    --ultra-soft: rgba(169, 139, 255, 0.16);
+    --pro: #7aa0ff;
+    --pro-soft: rgba(122, 160, 255, 0.16);
     --danger: #f07a72;
     --danger-soft: rgba(240, 122, 114, 0.13);
     --warn: #f0b456;
@@ -103,13 +103,15 @@ kbd {
 }
 
 /* 에이전트 색 */
+.agent-ultra,
 .agent-claude {
-  --agent: var(--claude);
-  --agent-soft: var(--claude-soft);
+  --agent: var(--ultra);
+  --agent-soft: var(--ultra-soft);
 }
+.agent-pro,
 .agent-antigravity {
-  --agent: var(--agy);
-  --agent-soft: var(--agy-soft);
+  --agent: var(--pro);
+  --agent-soft: var(--pro-soft);
 }
 .avatar {
   display: inline-grid;

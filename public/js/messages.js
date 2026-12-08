@@ -65,8 +65,11 @@ function metaHtml(msg) {
 }
 
 function userMessageEl(msg) {
+  const label = LABEL[msg.agent] || msg.agent
+  const icon = ICON[msg.agent] || ICON.ultra
+  const otherLabel = LABEL[OTHER[msg.agent]] || '상대 에이전트'
   const handoff = msg.handoffCount
-    ? `<div class="handoff">↪ ${LABEL[OTHER[msg.agent]]} 쪽 대화 ${msg.handoffCount}개를 함께 전달</div>`
+    ? `<div class="handoff">↪ ${otherLabel} 쪽 대화 ${msg.handoffCount}개를 함께 전달</div>`
     : ''
   const attachHtml =
     msg.attachments && msg.attachments.length
@@ -82,7 +85,7 @@ function userMessageEl(msg) {
     return el(
       `<div class="msg relay agent-${msg.agent}" data-id="${msg.id}">
         <details data-key="${key}"${openDetails.has(key) ? ' open' : ''}>
-          <summary><span class="relay-pill">⇄ 자동 핑퐁 → ${LABEL[msg.agent]}</span></summary>
+          <summary><span class="relay-pill">⇄ 자동 핑퐁 → ${label}</span></summary>
           <div class="relay-text">${esc(msg.text)}</div>
           ${attachHtml}
         </details>
@@ -92,7 +95,7 @@ function userMessageEl(msg) {
   }
   return el(
     `<div class="msg user agent-${msg.agent}" data-id="${msg.id}">
-      <div class="to-pill"><span class="avatar xs">${ICON[msg.agent]}</span>${LABEL[msg.agent]}에게</div>
+      <div class="to-pill"><span class="avatar xs">${icon}</span>${label}에게</div>
       <div class="bubble">${esc(msg.text)}${attachHtml}</div>
       ${handoff}
     </div>`
@@ -100,10 +103,12 @@ function userMessageEl(msg) {
 }
 
 function assistantMessageEl(msg) {
+  const label = LABEL[msg.agent] || msg.agent
+  const icon = ICON[msg.agent] || ICON.ultra
   const body = msg.parts.map((p, i) => partHtml(msg, p, i)).join('')
   const waiting =
     msg.status === 'streaming' && !msg.parts.some((p) => (p.kind === 'text' && p.text.trim()) || p.kind === 'tool')
-      ? `<div class="waiting"><span class="pulse"></span>${LABEL[msg.agent]}가 응답하는 중…</div>`
+      ? `<div class="waiting"><span class="pulse"></span>${label}가 응답하는 중…</div>`
       : ''
   const error = msg.status === 'error' ? `<div class="error-box"><b>오류</b><pre>${esc(msg.error || '')}</pre></div>` : ''
   const blank =
@@ -114,7 +119,7 @@ function assistantMessageEl(msg) {
     msg.meta && msg.meta.deniedTools && msg.meta.deniedTools.length
       ? `<div class="warn-box">권한이 없어 막힌 도구: <b>${esc(msg.meta.deniedTools.join(', '))}</b> — 권한을 ‘전체 자동’으로 바꾸고 다시 요청하세요.</div>`
       : ''
-  const other = OTHER[msg.agent]
+  const other = OTHER[msg.agent] || 'ultra'
   const actions =
     msg.status === 'streaming'
       ? ''
@@ -124,7 +129,7 @@ function assistantMessageEl(msg) {
         </div>`
   return el(
     `<div class="msg assistant agent-${msg.agent} ${msg.status}" data-id="${msg.id}">
-      <div class="msg-head"><span class="avatar">${ICON[msg.agent]}</span><span class="name">${LABEL[msg.agent]}</span></div>
+      <div class="msg-head"><span class="avatar">${icon}</span><span class="name">${label}</span></div>
       <div class="msg-body">${body}${waiting}${blank}${error}${denied}${msg.status === 'streaming' && !waiting ? '<span class="cursor"></span>' : ''}</div>
       <div class="msg-foot"><span class="meta">${metaHtml(msg)}</span>${actions}</div>
     </div>`
@@ -159,20 +164,21 @@ function messageEl(msg) {
 function emptyStateEl() {
   const cards = AGENTS.map((a) => {
     const info = state.agents[a] || {}
+    const sub = !info.available ? 'CLI를 찾을 수 없음' : info.version || 'agy'
     return `<button class="agent-card agent-${a}${state.target === a ? ' selected' : ''}${info.available ? '' : ' missing'}" data-agent="${a}">
       <span class="avatar lg">${ICON[a]}</span>
       <span class="card-name">${LABEL[a]}</span>
-      <span class="card-sub">${info.available ? esc(info.version || '') : 'CLI를 찾을 수 없음'}</span>
+      <span class="card-sub">${esc(sub)}</span>
     </button>`
   }).join('<span class="swap">⇄</span>')
   return el(
     `<div class="empty">
       <h1>누구에게 먼저 물어볼까요?</h1>
-      <p class="lead">한 대화창에서 Claude와 Antigravity에게 번갈아 보낼 수 있어요.<br>상대 에이전트가 나눈 대화는 다음 차례에 자동으로 전달됩니다.</p>
+      <p class="lead">한 대화창에서 Gemini 4 Neon과 Gemini 4 Hydrogen에게 번갈아 보낼 수 있어요.<br>상대 에이전트가 나눈 대화는 다음 차례에 자동으로 전달됩니다.</p>
       <div class="agent-cards">${cards}</div>
       <div class="tips">
         <span><kbd>Tab</kbd> 대상 전환</span>
-        <span><kbd>@agy</kbd> <kbd>@claude</kbd> 로 바로 지정</span>
+        <span><kbd>@neon</kbd> <kbd>@hydrogen</kbd> 로 바로 지정</span>
         <span>⇄ 자동 번갈기 · 핑퐁으로 서로 검토</span>
       </div>
     </div>`
